@@ -1,8 +1,7 @@
 
+from itertools import combinations
 import numpy as np
 import math
-# ------------------------ (1+1)EA ------------------------
-
 class GHC:
     def __init__(self, budget_factor = 5, budget_scaling = 2):
         self.budget_factor = budget_factor
@@ -12,10 +11,6 @@ class GHC:
         self.iterations = 0
 
     def __call__(self, f, seed= 1):
-        """
-        Run the algorithm on one IOH problem object (PBO).
-        `f` is an IOH function object (callable).
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
@@ -28,7 +23,7 @@ class GHC:
         while f.evaluations < budget:
 
             y = x.copy()
-            y[idx] = 1 - y[idx]       # flip bits for 0/1 domain
+            y[idx] = 1 - y[idx] 
             idx = (idx + 1) % n
             fy = f.evaluate(y)
 
@@ -41,6 +36,164 @@ class GHC:
         return fx, x
 
 
+class MuPlusOneGA:
+    def __init__(self, budget_factor = 5, budget_scaling = 2, lam = 10):
+        self.budget_factor = budget_factor
+        self.budget_scaling = budget_scaling
+        self.mu = 2
+        self.pc = 0.7
+
+    def __call__(self, f,seed = 1) -> tuple[float, np.ndarray]:
+        self.seed = seed
+        
+        rng = np.random.default_rng(self.seed)
+
+        n = f.n_var
+        budget = self.budget_factor * pow(n,self.budget_scaling)
+        self.mutation_rate = 1.0 / n
+
+        X = [rng.integers(0,2,n),rng.integers(0,2,n)]
+        while np.all(X[0] == X[1]):
+            X[1] = rng.integers(0,2,n)
+        
+        fX = [f.evaluate(x) for x in X]
+
+        best_f = min(fX)
+        for i in range(len(fX)):
+            if fX[i] == best_f:
+                best_x = X[i]
+                break
+        while f.evaluations < budget:
+            parent_idx = rng.integers(0,self.mu)
+            y = X[parent_idx].copy()
+            
+            if rng.random() < self.pc:
+                child_idx = rng.integers(0,self.mu)
+                while child_idx == parent_idx:
+                    child_idx = rng.integers(0,self.mu)
+                
+                for _ in range(n):
+                    if rng.random() < 0.5:
+                        y[_] = X[child_idx][_]
+            
+
+            
+            for _ in range(n):
+                if rng.random() < 1.0/n:
+                    y[_] = 1 - y[_]
+
+                
+            fy = f.evaluate(y)
+
+            f_array = fX.copy()
+            f_array.append(fy)
+            min_f = min(f_array)
+            S = [i for i, v in enumerate(f_array) if v == min_f]
+            if len(S) > 2:
+                comb = list(combinations(S,2))
+                max_d = 0
+                max_pair = ()
+                for pair in comb:
+                    if pair[1] != self.mu:
+                        dis = sum(X[pair[0]] != X[pair[1]])
+                    else:
+                        dis = sum(X[pair[0]] != y)
+                    if dis >= max_d:
+                        max_d = dis
+                        max_pair = pair
+                S.remove(max_pair[0])
+                S.remove(max_pair[1])
+            
+            chosen_index = S[rng.integers(0,len(S))]
+            if chosen_index < self.mu:
+                fX[chosen_index] = fy
+                X[chosen_index] = y.copy()
+
+        
+
+            if best_f < fy:
+                best_f, best_x = fy, y
+            
+            if best_f >= f.optimum.y:
+                print(f.evaluations,f.optimum.y,best_f)
+                break
+
+        return fy, best_x
+
+
+class MuPlusOneGA_Ori:
+    def __init__(self, budget_factor = 5, budget_scaling = 2, lam = 10):
+        self.budget_factor = budget_factor
+        self.budget_scaling = budget_scaling
+        self.mu = 2
+        self.pc = 0.7
+
+    def __call__(self, f,seed = 1) -> tuple[float, np.ndarray]:
+        self.seed = seed
+        
+        rng = np.random.default_rng(self.seed)
+
+        n = f.n_var
+        budget = self.budget_factor * pow(n,self.budget_scaling)
+        self.mutation_rate = 1.0 / n
+
+        # Initialize x within bounds (PBO: binary {0,1})
+        
+        X = [rng.integers(0,2,n),rng.integers(0,2,n)]
+        while np.all(X[0] == X[1]):
+            X[1] = rng.integers(0,2,n)
+        
+        fX = [f.evaluate(x) for x in X]
+
+        best_f = min(fX)
+        for i in range(len(fX)):
+            if fX[i] == best_f:
+                best_x = X[i]
+                break
+        while f.evaluations < budget:
+            parent_idx = rng.integers(0,self.mu)
+            y = X[parent_idx].copy()
+            
+            if rng.random() < self.pc:
+                child_idx = rng.integers(0,self.mu)
+                while child_idx == parent_idx:
+                    child_idx = rng.integers(0,self.mu)
+                
+                for _ in range(n):
+                    if rng.random() < 0.5:
+                        y[_] = X[child_idx][_]
+            
+
+            
+            for _ in range(n):
+                if rng.random() < 1.0/n:
+                    y[_] = 1 - y[_]
+
+                
+            fy = f.evaluate(y)
+
+            f_array = fX.copy()
+            f_array.append(fy)
+            min_f = min(f_array)
+            S = [i for i, v in enumerate(f_array) if v == min_f]
+            
+            chosen_index = S[rng.integers(0,len(S))]
+            if chosen_index < self.mu:
+                fX[chosen_index] = fy
+                X[chosen_index] = y.copy()
+
+        
+
+            if best_f < fy:
+                best_f, best_x = fy, y
+            
+            if best_f >= f.optimum.y:
+                print(f.evaluations,f.optimum.y,best_f)
+                break
+
+        return fy, best_x
+
+
 class OnePlusLambdaEA:
     def __init__(self, budget_factor = 5, budget_scaling = 2, lam = 10):
         self.budget_factor = budget_factor
@@ -48,14 +201,6 @@ class OnePlusLambdaEA:
         self.lam = lam
 
     def __call__(self, f,seed = 1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
@@ -81,11 +226,8 @@ class OnePlusLambdaEA:
                 idx = rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
-
-                # track last sampled ell (purely for logging/inspection)
                 self.last_ell = int(ell)
 
                 if best_y is None:
@@ -113,29 +255,18 @@ class OnePlusLambdafGA:
     _rng = None
     _cdf = None
     def _prepare_powerlaw_sampler(self, n: int):
-        # probs ∝ k^{-β} for k=1..n
         k = np.arange(1, n + 1, dtype=float)
         w = k ** (-self.beta)
         p = w / w.sum()
         cdf = np.cumsum(p)
-        # store for reuse this run
         self._cdf = cdf
 
     def _sample_ell(self) -> int:
-        # inverse-CDF sampling on cached cdf
         u = self._rng.random()
         return int(1 + np.searchsorted(self._cdf, u))
     
     
     def __call__(self, f, seed=1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         self._rng = np.random.default_rng(self.seed)
 
@@ -144,13 +275,11 @@ class OnePlusLambdafGA:
         self.mutation_rate = 1.0 / n
 
         self._prepare_powerlaw_sampler(n)
-        # Initialize x within bounds (PBO: binary {0,1})
         x = self._rng.integers(0,2,n)
         fx = f.evaluate(x)
 
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_y = None
             best_fy = None
 
@@ -161,11 +290,9 @@ class OnePlusLambdafGA:
                 idx = self._rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
 
-                # track last sampled ell (purely for logging/inspection)
                 self.last_ell = int(ell)
 
                 if best_y is None:
@@ -192,23 +319,16 @@ class OnePlusLambdaLamdbdaEA:
         self.a = a
 
     def sample_conditional_binomial(self, p: float, n: int) -> int:
-        """Sample Binomial(n, p), but ensure in [1, n]."""
         k = sum(1 for _ in range(n) if self.rng.random() < p)
-        if k < 1:
-            k = 1
-        elif k > n:
-            k = n
-        return
+        count = 1
+        while (k < 1):
+            k = sum(1 for _ in range(n) if self.rng.random() < p)
+            count += 1
+            if count > 50:
+                return 1
+        return k
     
     def __call__(self, f, seed = 1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         self.rng = np.random.default_rng(self.seed)
 
@@ -221,7 +341,6 @@ class OnePlusLambdaLamdbdaEA:
 
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_m_y = None
             best_m_fy = None
 
@@ -236,7 +355,6 @@ class OnePlusLambdaLamdbdaEA:
                 
                 y = x.copy()
                 idx = self.rng.choice(n, size=ell, replace=False)
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
 
@@ -290,30 +408,21 @@ class OnePlusLambdaLogNormEA:
         self.lam = lam
 
     def sample_conditional_binomial(self, p: float, n: int) -> int:
-        """Sample Binomial(n, p), but ensure in [1, n]."""
         k = sum(1 for _ in range(n) if self.rng.random() < p)
-        if k < 1:
-            k = 1
-        elif k > n:
-            k = n
-        return
+        count = 1
+        while (k < 1):
+            k = sum(1 for _ in range(n) if self.rng.random() < p)
+            count += 1
+            if count > 50:
+                return 1
+        return k
     
     def __call__(self, f, seed = 1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         self.rng = np.random.default_rng(self.seed)
 
         n = f.n_var
         budget = self.budget_factor * pow(n,self.budget_scaling)
-
-        # Initialize x within bounds (PBO: binary {0,1})
        
         x = self.rng.integers(0,2,n)
         fx = f.evaluate(x)
@@ -322,7 +431,6 @@ class OnePlusLambdaLogNormEA:
 
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_y = None
             best_fy = None
             
@@ -333,7 +441,6 @@ class OnePlusLambdaLogNormEA:
                 idx = self.rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
 
@@ -363,28 +470,17 @@ class OnePlusLambdaNormEA:
         self.r = r
 
     def __call__(self, f, seed = 1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
         n = f.n_var
         budget = self.budget_factor * pow(n,self.budget_scaling)
-
-        # Initialize x within bounds (PBO: binary {0,1})
        
         x = rng.integers(0,2,n)
         fx = f.evaluate(x)
 
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_y = None
             best_fy = None
 
@@ -398,7 +494,6 @@ class OnePlusLambdaNormEA:
                 idx = rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
 
@@ -427,29 +522,17 @@ class OnePlusLambdaTwoRateEA:
         self.r = r
     
     def __call__(self, f, seed = 1) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
-
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
         n = f.n_var
         budget = self.budget_factor * pow(n,self.budget_scaling)
-
-
-        # Initialize x within bounds (PBO: binary {0,1})
        
         x = rng.integers(0,2,n)
         fx = f.evaluate(x)
 
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_y = None
             best_fy = None
 
@@ -469,11 +552,8 @@ class OnePlusLambdaTwoRateEA:
                 idx = rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
-
-                # track last sampled ell (purely for logging/inspection)
                 self.last_ell = int(ell)
 
                 if best_y is None:
@@ -496,7 +576,6 @@ class OnePlusLambdaTwoRateEA:
                 else:
                     self.r = p_high * n
 
-            # clamp r to [2, n/4]
             if self.r < 2.0:
                 self.r = 2.0
             elif self.r > n / 4.0:
@@ -514,28 +593,19 @@ class OnePlusLambdaVarEA:
         self.F = F
 
     def __call__(self, f, seed) -> tuple[float, np.ndarray]:
-        """
-        Run the (1+λ)EA on a single IOH problem object `f`.
 
-        Returns
-        -------
-        (fx_best, x_best) : tuple[float, np.ndarray]
-            Best fitness found and corresponding solution.
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
         n = f.n_var
         budget = self.budget_factor * pow(n,self.budget_scaling)
-
-        # Initialize x within bounds (PBO: binary {0,1})
        
         x = rng.integers(0,2,n)
         fx = f.evaluate(x)
         c = 0
+        no_update = 0
 
         while f.evaluations < budget:
-            # Generate λ offspring
             best_y = None
             best_fy = None
 
@@ -549,7 +619,6 @@ class OnePlusLambdaVarEA:
                 idx = rng.choice(n, size=ell, replace=False)
 
                 y = x.copy()
-                # bit flip for {0,1}: new = lb + ub - old (works for 0/1 bounds)
                 y[idx] = 1 - y[idx]
                 fy = f.evaluate(y)
 
@@ -557,8 +626,11 @@ class OnePlusLambdaVarEA:
                     best_y, best_fy, win_r = y, fy, ell
                 else:
                     if fy > best_fy:
+                        no_update = 0
                         best_y, best_fy, win_r = y, fy, ell
-
+                    else:
+                
+                        no_update += 1
     
             if best_fy >= fx:
                 x, fx = best_y, best_fy
@@ -571,6 +643,10 @@ class OnePlusLambdaVarEA:
             else:
                 self.r = win_r
                 c = 0
+            
+            if no_update > n / 2:
+                c = 0
+                no_update = 0
 
         return fx, x
 
@@ -581,15 +657,10 @@ class OnePlusOneEA:
 
 
     def reset(self):
-        # called between runs by ioh.Experiment; give each run a fresh ID
         self.algorithm_id = np.random.default_rng().integers(10**9)
         self.iterations = 0
 
     def __call__(self, f, seed = 1):
-        """
-        Run the algorithm on one IOH problem object (PBO).
-        `f` is an IOH function object (callable).
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
 
@@ -600,14 +671,13 @@ class OnePlusOneEA:
         fx = f.evaluate(x)
 
         while f.evaluations < budget:
-            # sample ell ~ Bin(n, p); optionally condition on ell>0
             ell = rng.binomial(n, self.mutation_rate)
             while ell < 1:
                 ell = rng.binomial(n, self.mutation_rate)
             idx = rng.choice(n, size=ell, replace=False)
 
             y = x.copy()
-            y[idx] = 1 - y[idx]       # flip bits for 0/1 domain
+            y[idx] = 1 - y[idx]
             fy = f.evaluate(y)
 
             
@@ -624,15 +694,10 @@ class RLS:
         self.budget_scaling = budget_scaling
 
     def reset(self):
-        # called between runs by ioh.Experiment; give each run a fresh ID
         self.algorithm_id = np.random.default_rng().integers(10**9)
         self.iterations = 0
 
     def __call__(self, f, seed= 1):
-        """
-        Run the algorithm on one IOH problem object (PBO).
-        `f` is an IOH function object (callable).
-        """
         self.seed = seed
         rng = np.random.default_rng(self.seed)
         n = f.n_var
@@ -642,12 +707,11 @@ class RLS:
         fx = f.evaluate(x)
 
         while f.evaluations < budget:
-            # ell = 1
             ell = 1
             idx = rng.choice(n, size=ell, replace=False)
 
             y = x.copy()
-            y[idx] = 1 - y[idx]       # flip bits for 0/1 domain
+            y[idx] = 1 - y[idx]
             fy = f.evaluate(y)
 
             
